@@ -1,0 +1,536 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// User Management
+model User {
+  id                String   @id @default(cuid())
+  email             String   @unique
+  phone             String?  @unique
+  firstName         String
+  lastName          String
+  dateOfBirth       DateTime?
+  passwordHash      String?
+  pinHash           String?
+  isActive          Boolean  @default(true)
+  isVerified        Boolean  @default(false)
+  emailVerifiedAt   DateTime?
+  phoneVerifiedAt   DateTime?
+  lastLoginAt       DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // Relations
+  investorProfile   InvestorProfile?
+  kycProfile        KYCProfile?
+  bankAccounts      BankAccount[]
+  wallet            Wallet?
+  sessions          Session[]
+  orders            Order[]
+  units             Unit[]
+  distributions     Distribution[]
+  secondaryOrders   SecondaryOrder[]
+  supportTickets    SupportTicket[]
+  notifications     Notification[]
+
+  @@map("users")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  userId       String
+  token        String   @unique
+  deviceInfo   Json?
+  ipAddress    String?
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  lastUsedAt   DateTime @updatedAt
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+// Investor Profile & KYC
+model InvestorProfile {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  riskScore             Int      @default(50)
+  riskTier              RiskTier @default(CONSERVATIVE)
+  suitabilityLevel      SuitabilityLevel @default(RETAIL)
+  investmentLimit       Decimal  @default(0)
+  totalInvested         Decimal  @default(0)
+  jurisdiction          String
+  taxId                 String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("investor_profiles")
+}
+
+model KYCProfile {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  status                KYCStatus @default(PENDING)
+  documentType          String
+  documentNumber        String
+  documentImageUrl      String?
+  selfieImageUrl        String?
+  proofOfAddressUrl     String?
+  verificationScore     Float?
+  riskFlags             String[]
+  reviewedBy            String?
+  reviewedAt            DateTime?
+  rejectionReason       String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("kyc_profiles")
+}
+
+// Banking & Payments
+model BankAccount {
+  id              String   @id @default(cuid())
+  userId          String
+  accountNumber   String
+  ifscCode        String?
+  bankName        String
+  accountType     String
+  isActive        Boolean  @default(true)
+  isDefault       Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("bank_accounts")
+}
+
+model Wallet {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  balance         Decimal  @default(0)
+  holdAmount      Decimal  @default(0)
+  availableAmount Decimal  @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions    WalletTransaction[]
+
+  @@map("wallets")
+}
+
+model WalletTransaction {
+  id              String   @id @default(cuid())
+  walletId        String
+  type            TransactionType
+  amount          Decimal
+  balance         Decimal
+  description     String
+  referenceId     String?
+  metadata        Json?
+  createdAt       DateTime @default(now())
+
+  wallet          Wallet   @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@map("wallet_transactions")
+}
+
+// Properties & Offerings
+model Property {
+  id                    String   @id @default(cuid())
+  name                  String
+  description           String
+  address               String
+  city                  String
+  state                 String
+  country               String
+  postalCode            String
+  coordinates           Json?
+  propertyType          PropertyType
+  assetClass            AssetClass
+  totalArea             Decimal
+  areaUnit              String
+  yearBuilt             Int?
+  occupancyRate         Float
+  riskScore             Int
+  sponsorId             String
+  isActive              Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  // Relations
+  offering              Offering?
+  valuations            Valuation[]
+  rentRolls             RentRoll[]
+  documents             Document[]
+  announcements         Announcement[]
+
+  @@map("properties")
+}
+
+model Offering {
+  id                    String   @id @default(cuid())
+  propertyId            String   @unique
+  spvName               String
+  totalUnits            Int
+  unitPrice             Decimal
+  minInvestment         Decimal
+  maxInvestment         Decimal
+  totalRaised           Decimal  @default(0)
+  status                OfferingStatus @default(DRAFT)
+  startDate             DateTime
+  endDate               DateTime
+  distributionFrequency DistributionFrequency
+  projectedYield        Float
+  managementFee         Float
+  performanceFee        Float
+  lockupPeriod          Int
+  exitHorizon           Int
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  // Relations
+  property              Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  orders                Order[]
+  units                 Unit[]
+  distributions         Distribution[]
+  secondaryOrders       SecondaryOrder[]
+
+  @@map("offerings")
+}
+
+model Valuation {
+  id            String   @id @default(cuid())
+  propertyId    String
+  value         Decimal
+  method        String
+  date          DateTime
+  notes         String?
+  createdAt     DateTime @default(now())
+
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@map("valuations")
+}
+
+model RentRoll {
+  id            String   @id @default(cuid())
+  propertyId    String
+  tenantName    String
+  unitNumber    String?
+  area          Decimal
+  rentPerMonth  Decimal
+  leaseStart    DateTime
+  leaseEnd      DateTime
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@map("rent_rolls")
+}
+
+// Investment & Trading
+model Order {
+  id                    String   @id @default(cuid())
+  userId                String
+  offeringId            String
+  amount                Decimal
+  units                 Int
+  unitPrice             Decimal
+  totalAmount           Decimal
+  fees                  Decimal
+  status                OrderStatus @default(PENDING)
+  paymentMethod         String?
+  paymentReference      String?
+  allocatedAt           DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  // Relations
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  offering              Offering @relation(fields: [offeringId], references: [id], onDelete: Cascade)
+
+  @@map("orders")
+}
+
+model Unit {
+  id                    String   @id @default(cuid())
+  userId                String
+  offeringId            String
+  quantity              Int
+  costBasis             Decimal
+  lockupUntil           DateTime?
+  isLocked             Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  // Relations
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  offering              Offering @relation(fields: [offeringId], references: [id], onDelete: Cascade)
+
+  @@map("units")
+}
+
+model Distribution {
+  id                    String   @id @default(cuid())
+  offeringId            String
+  userId                String
+  amount                Decimal
+  units                 Int
+  distributionDate      DateTime
+  reinvested            Boolean  @default(false)
+  reinvestedTo          String?
+  taxWithholding        Decimal  @default(0)
+  netAmount             Decimal
+  createdAt             DateTime @default(now())
+
+  // Relations
+  offering              Offering @relation(fields: [offeringId], references: [id], onDelete: Cascade)
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("distributions")
+}
+
+// Secondary Market
+model SecondaryOrder {
+  id                    String   @id @default(cuid())
+  userId                String
+  offeringId            String
+  side                  OrderSide
+  quantity              Int
+  price                 Decimal
+  totalAmount           Decimal
+  status                SecondaryOrderStatus @default(OPEN)
+  expiresAt             DateTime?
+  filledAt              DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  // Relations
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  offering              Offering @relation(fields: [offeringId], references: [id], onDelete: Cascade)
+  trades                SecondaryTrade[]
+
+  @@map("secondary_orders")
+}
+
+model SecondaryTrade {
+  id                    String   @id @default(cuid())
+  buyOrderId            String
+  sellOrderId           String
+  quantity              Int
+  price                 Decimal
+  totalAmount           Decimal
+  fees                  Decimal
+  settledAt             DateTime?
+  createdAt             DateTime @default(now())
+
+  buyOrder              SecondaryOrder @relation(fields: [buyOrderId], references: [id], onDelete: Cascade)
+  sellOrder             SecondaryOrder @relation(fields: [sellOrderId], references: [id], onDelete: Cascade)
+
+  @@map("secondary_trades")
+}
+
+// Documents & Content
+model Document {
+  id            String   @id @default(cuid())
+  propertyId    String
+  type          DocumentType
+  name          String
+  url           String
+  size          Int
+  mimeType      String
+  isPublic      Boolean  @default(false)
+  uploadedBy    String
+  createdAt     DateTime @default(now())
+
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@map("documents")
+}
+
+model Announcement {
+  id            String   @id @default(cuid())
+  propertyId    String
+  title         String
+  content       String
+  type          AnnouncementType
+  isImportant   Boolean  @default(false)
+  publishedAt   DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@map("announcements")
+}
+
+// Support & Notifications
+model SupportTicket {
+  id                    String   @id @default(cuid())
+  userId                String
+  subject               String
+  description           String
+  priority              TicketPriority @default(MEDIUM)
+  status                TicketStatus @default(OPEN)
+  category              String
+  assignedTo            String?
+  resolvedAt            DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("support_tickets")
+}
+
+model Notification {
+  id                    String   @id @default(cuid())
+  userId                String
+  title                 String
+  message               String
+  type                  NotificationType
+  isRead                Boolean  @default(false)
+  metadata              Json?
+  createdAt             DateTime @default(now())
+
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+// Enums
+enum RiskTier {
+  CONSERVATIVE
+  MODERATE
+  AGGRESSIVE
+}
+
+enum SuitabilityLevel {
+  RETAIL
+  HNI
+  INSTITUTIONAL
+}
+
+enum KYCStatus {
+  PENDING
+  IN_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum PropertyType {
+  OFFICE
+  RETAIL
+  WAREHOUSE
+  RESIDENTIAL
+  HOTEL
+  INDUSTRIAL
+}
+
+enum AssetClass {
+  CORE
+  CORE_PLUS
+  VALUE_ADD
+  OPPORTUNISTIC
+}
+
+enum OfferingStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+  SUSPENDED
+}
+
+enum DistributionFrequency {
+  MONTHLY
+  QUARTERLY
+  SEMI_ANNUAL
+  ANNUAL
+}
+
+enum OrderStatus {
+  PENDING
+  PAYMENT_PENDING
+  ALLOCATED
+  FAILED
+  CANCELLED
+}
+
+enum OrderSide {
+  BUY
+  SELL
+}
+
+enum SecondaryOrderStatus {
+  OPEN
+  PARTIALLY_FILLED
+  FILLED
+  CANCELLED
+  EXPIRED
+}
+
+enum DocumentType {
+  OFFERING_MEMORANDUM
+  VALUATION_REPORT
+  RENT_ROLL
+  FINANCIAL_STATEMENTS
+  INSURANCE
+  LOAN_DOCUMENTS
+  LEGAL_DOCUMENTS
+  OTHER
+}
+
+enum AnnouncementType {
+  GENERAL
+  FINANCIAL
+  MAINTENANCE
+  TENANT_UPDATE
+  EMERGENCY
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum NotificationType {
+  INVESTMENT
+  DISTRIBUTION
+  MARKET_UPDATE
+  SYSTEM
+  SUPPORT
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAWAL
+  INVESTMENT
+  DISTRIBUTION
+  FEE
+  ADJUSTMENT
+}
